@@ -7476,6 +7476,7 @@ body.public-mode.startup-ui-v166 #rusunawa .rus-hero-v132{margin-bottom:14px}
 </details>
 </div>
 </div>
+<p hidden id="publicDatasetWarning" role="alert">Data publik terbaru belum dapat dimuat. <button type="button" class="btn light" onclick="loadPublicDatasetV186()">Coba lagi</button></p>
 <div aria-live="polite" class="access-mode-banner public" id="accessModeBanner" role="status">
 <div class="access-mode-main">
 <div class="access-mode-icon" id="accessModeIcon"><svg aria-hidden="true" class="sir-mode-icon-v151"><use href="#sir-icon-globe-v151"></use></svg></div>
@@ -11999,7 +12000,8 @@ function applyRuntimeData(runtime){
   updateExcelStatus();
 }
 
-const SIRUMAH_REMOTE_EXCEL_URL = "./data/sirumah-public.json"; /* v186: master Excel tidak pernah diminta dari repository publik. */
+const SIRUMAH_SECURE_API_V187="https://sirumah-secure-api.andyandriadoria.workers.dev";
+const SIRUMAH_REMOTE_EXCEL_URL = SIRUMAH_SECURE_API_V187 + "/public/data"; /* v186: master Excel tidak pernah diminta dari repository publik. */
 let SIRUMAH_REMOTE_REQUEST_ID = 0;
 
 function setExcelLoadingStatus(message){
@@ -22535,7 +22537,7 @@ else placeRusunawaControlbarV185();
 
 <!-- SIRUMAH v186 — Secure Split Tahap 1. Database master v31 unchanged. -->
 <style id="v186-secure-split-style">
-/* Public browser receives only ./data/sirumah-public.json.
+/* Public browser receives only the public projection of the active master.
    Master Excel is loaded only by an authorized user from the local device while Mode Internal is active. */
 body.startup-ui-v186 .secure-split-modal-v186{
   position:fixed;inset:0;z-index:10030;display:none;align-items:center;justify-content:center;padding:22px;
@@ -22591,12 +22593,12 @@ body.startup-ui-v186 #excelRemoteBtn[data-secure-split-v186="public-check"]{back
 <script id="v186-secure-split-script">
 /* =========================================================
    SIRUMAH v186 — SECURE SPLIT TAHAP 1
-   - Mode Publik: hanya ./data/sirumah-public.json.
+   - Mode Publik: publikasi dari master aktif.
    - Master Excel tidak lagi diambil otomatis dari repository.
    - Mode Internal: master Excel dipilih dari perangkat dan diproses lokal.
    - Kembali ke Publik: runtime internal dipurge sebelum UI publik dirender.
    ========================================================= */
-const SIRUMAH_PUBLIC_DATA_URL_V186="./data/sirumah-public.json";
+const SIRUMAH_PUBLIC_DATA_URL_V186=SIRUMAH_REMOTE_EXCEL_URL;
 let SIRUMAH_PUBLIC_RUNTIME_CACHE_V186=null;
 let SIRUMAH_PUBLIC_DATA_REQUEST_V186=0;
 
@@ -22605,7 +22607,7 @@ function publicSheetRowsV186(payload,name){
   return Array.isArray(rows)?rows:[];
 }
 function buildRuntimeFromPublicDatasetV186(payload){
-  if(!payload || payload.format!=="SIRUMAH_PUBLIC_DATASET") throw new Error("Format dataset publik SIRUMAH tidak dikenali.");
+  if(!payload || payload.scope!=="PUBLIC" || payload.format!=="SIRUMAH_PUBLIC_DATASET") throw new Error("Format dataset publik SIRUMAH tidak dikenali.");
   const parsed=name=>publicSheetRowsV186(payload,name);
   const backlog=buildBacklogFromExcel(parsed("BACKLOG_KECAMATAN"));
   const rtlhAggregate=buildRTLHAggregateFromExcel(parsed("RTLH_RLH_KECAMATAN"));
@@ -22629,7 +22631,7 @@ function buildRuntimeFromPublicDatasetV186(payload){
     documents:buildDocumentsFromExcel(parsed("DOKUMEN_PENDUKUNG")).filter(doc=>String(doc.access||"").toUpperCase()==="PUBLIK"),
     counts:publicCounts,
     source:{
-      mode:"public-json",origin:"public-repository",scope:"public",fileName:"sirumah-public.json",
+      mode:"public-json",origin:"public-backend",scope:"public",fileName:"Data publik dari master aktif",
       loadedAt:new Date().toISOString(),generatedAt:String(payload.generatedAt||""),warnings:[],url:SIRUMAH_PUBLIC_DATA_URL_V186
     }
   };
@@ -22650,13 +22652,12 @@ async function loadPublicDatasetV186(options={}){
     return false;
   }
   try{
-    const url=new URL(SIRUMAH_PUBLIC_DATA_URL_V186,window.location.href);
-    url.searchParams.set("sirumah_refresh",String(Date.now()));
-    const response=await fetch(url.href,{cache:"no-store"});
+    const response=await fetch(SIRUMAH_PUBLIC_DATA_URL_V186,{cache:"no-store",credentials:"omit"});
     if(!response.ok)throw new Error(`Dataset publik tidak ditemukan (HTTP ${response.status}).`);
     const payload=await response.json();
     const candidate=buildRuntimeFromPublicDatasetV186(payload);
     if(requestId!==SIRUMAH_PUBLIC_DATA_REQUEST_V186)return false;
+    document.getElementById("publicDatasetWarning").hidden=true;
     SIRUMAH_PUBLIC_RUNTIME_CACHE_V186=cloneSirumah(candidate);
     if(apply && publicMode)applyRuntimeData(cloneSirumah(candidate));
     if(showAlert){
@@ -22665,6 +22666,8 @@ async function loadPublicDatasetV186(options={}){
     }
     return true;
   }catch(error){
+    if(requestId!==SIRUMAH_PUBLIC_DATA_REQUEST_V186)return false;
+    if(publicMode)document.getElementById("publicDatasetWarning").hidden=false;
     console.error("Gagal memuat dataset publik SIRUMAH:",error);
     if(showAlert)alert(`Dataset publik gagal dimuat. ${error.message||error}`);
     return false;
@@ -22729,6 +22732,7 @@ function returnToPublicFromSecureSplitV186(){
 const setAccessModeBeforeV186=setAccessMode;
 setAccessMode=function(mode,{render=true}={}){
   const goingPublic=mode!=="internal";
+  if(!goingPublic)document.getElementById("publicDatasetWarning").hidden=true;
   if(goingPublic){
     /* Purge first: no internal object is retained as the active runtime in Mode Publik. */
     publicMode=true;
@@ -22857,7 +22861,6 @@ body.startup-ui-v185 #integrasi .secure-backend-panel-v187{
    - Menambah validator + staging/commit ke Secure Backend.
    - Excel mentah tidak pernah dikirim ke backend.
    ========================================================= */
-const SIRUMAH_SECURE_API_V187="https://sirumah-secure-api.andyandriadoria.workers.dev";
 const SIRUMAH_SYNC_SCHEMA_V187="SIRUMAH_DB_V31";
 const SIRUMAH_SYNC_DB_VERSION_V187="v31";
 const SIRUMAH_SYNC_CHUNK_BYTES_V187=420000;
